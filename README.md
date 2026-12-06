@@ -4,11 +4,23 @@ A full-stack flight-tracking dashboard for Indian airspace and the surrounding r
 
 **Stack** · React · TypeScript · Vite · Three.js · Express · FastAPI · PyTorch · NumPy
 
+## Project results
+
+| Metric | Result |
+| --- | --- |
+| Historical telemetry | 29,888 ADS-B observations from 1,557 aircraft |
+| Labeled dataset | 6,157 pre-arrival observations with time-to-arrival targets |
+| Validation mean absolute error (MAE) | 9.13 min, 55.3% lower than the mean-target baseline of 20.41 min |
+| Validation predictions within 5 minutes | 52.2% |
+| Validation R² | 0.673 |
+
+The evaluation uses 1,232 observations from a seeded 80/20 row-level split. The baseline predicts the mean remaining time from the training partition. Observations from the same flight can appear in both partitions, which limits what these results say about performance on unseen flights.
+
 ## Dashboard preview
 
 ![Light-mode flight tracking dashboard showing Indian airspace and an IndiGo flight from Bagdogra to Hyderabad](assets/dashboard-light.png)
 
-*Light mode showing the surveillance feed, altitude filters, and details for the selected flight.*
+*Light mode showing a snapshot of 308 tracked aircraft, with 163 targets in view after altitude filtering.*
 
 ![Dark-mode flight tracking dashboard showing an Oman Air flight from Muscat to Singapore and its route arc](assets/dashboard-dark.png)
 
@@ -25,14 +37,19 @@ A full-stack flight-tracking dashboard for Indian airspace and the surrounding r
 | Component | Implementation | Responsibility |
 | --- | --- | --- |
 | Dashboard | React, TypeScript, Vite, Tailwind CSS, react-globe.gl, Three.js | Renders the globe, surveillance feed, filters, and flight inspector. |
-| API gateway | Express and TypeScript in [`backend/`](backend/) | Fetches regional state vectors from OpenSky, looks up route data by callsign through AirLabs, and forwards ETA requests to the ML service. Caches telemetry and matched routes to limit upstream calls. |
+| API gateway | Express and TypeScript in [`backend/`](backend/) | Fetches regional state vectors from OpenSky, looks up route data by callsign through AirLabs, and forwards ETA requests to the ML service. Caches telemetry for 120 seconds by default and matched routes for 30 minutes. Falls back to cached telemetry when OpenSky omits state vectors or a request fails and cached data is available. |
 | ETA service | FastAPI and NumPy in [`python-ml-service/`](python-ml-service/) | Loads exported model weights and feature scaling parameters once per process and returns predicted time remaining in seconds and minutes. |
 
-### How the ETA model works
+### ETA data pipeline
 
-The preprocessing script groups historical ADS-B observations into flights and labels them by the time until the first observed point below 1,000 m at a non-positive vertical rate. This threshold serves as a proxy for arrival. The model uses ground speed, altitude, heading, vertical rate, and distance to an airport as inputs. At inference time, the dashboard uses distance to the destination when coordinates are available and falls back to the nearest configured hub.
+1. **Segment aircraft tracks.** Sort observations by ICAO24 address and timestamp. Start a new track segment when the gap between observations exceeds 30 minutes.
+2. **Build features and labels.** Compute vectorized Haversine distances to four configured airport hubs and retain the nearest distance. Label each preceding observation by the time until the segment first appears below 1,000 m with a non-positive vertical rate, which serves as a proxy for arrival.
+3. **Train the regression model.** Fit a PyTorch multilayer perceptron using ground speed, altitude, heading, vertical rate, and distance to the nearest hub as inputs. During live prediction, the dashboard uses distance to the destination airport when coordinates are available and falls back to the nearest hub.
+4. **Export and serve predictions.** Export the weights and scaler to `eta_model.npz` and `scaler.json`. FastAPI loads both once per process and serves predictions on CPU with NumPy.
 
-The multilayer perceptron is trained with PyTorch. The export script writes the weights to `eta_model.npz` and scaling parameters to `scaler.json`. FastAPI serves the exported model with a NumPy forward pass, so the inference service can run on a CPU with the serving dependencies alone. [Preprocessing](python-ml-service/preprocess.py) · [Training](python-ml-service/train.py) · [Export](python-ml-service/export_model.py)
+A local timing check measured **0.010 ms per prediction** for the NumPy calculation, using the median of seven runs with 10,000 predictions each. This timing covers standardization and the forward pass. HTTP and upstream requests are outside the measurement.
+
+[Preprocessing](python-ml-service/preprocess.py) · [Training](python-ml-service/train.py) · [Export](python-ml-service/export_model.py)
 
 ## Run locally
 
