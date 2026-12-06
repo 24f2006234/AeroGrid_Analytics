@@ -6,11 +6,11 @@ A full-stack flight-tracking dashboard for Indian airspace and the surrounding r
 
 ## Dashboard preview
 
-![Light-mode flight tracking dashboard showing Indian airspace and an IndiGo flight from Bagdogra to Hyderabad](assets/dashboard1.png)
+![Light-mode flight tracking dashboard showing Indian airspace and an IndiGo flight from Bagdogra to Hyderabad](assets/dashboard-light.png)
 
 *Light mode showing the surveillance feed, altitude filters, and details for the selected flight.*
 
-![Dark-mode flight tracking dashboard showing an Oman Air flight from Muscat to Singapore and its route arc](assets/dashboard2.png)
+![Dark-mode flight tracking dashboard showing an Oman Air flight from Muscat to Singapore and its route arc](assets/dashboard-dark.png)
 
 *Dark mode showing a selected flight's route, predicted time remaining, and schedule difference.*
 
